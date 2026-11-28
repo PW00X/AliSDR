@@ -2,7 +2,7 @@
 // settings, the scanned bands and the activity feed.
 import { openChannelForFrequency } from './channels.js';
 import { NETWORK, groupDevices, groupOf, groupOfExtra, heldGroups, isTwice, nextGroup, takenByExtra, usableFor } from './dongles.js';
-import { api, confirmDialog, errorToast, fmtChannel, fmtMHz, fmtTime, h, icon, modal, mount, select, seg, slider, t, toast, toggle } from '../core.js';
+import { api, confirmDialog, errorToast, fmtChannel, fmtMHz, fmtTime, h, icon, modal, mount, select, seg, slider, t, toast, toggle, volumeSlider } from '../core.js';
 import { BOOST_STEPS_DB, liveAudio } from '../live-audio.js';
 import { S, cfg, confirmRecording, on, patchConfig, setFastPolling, syncConfig } from '../state.js';
 import { NAMES, eventLine, fold, levelControl, passes } from './messages.js';
@@ -287,7 +287,7 @@ export function listenView(root, modes) {
 
   const startBtn = h('button.big.primary', { onclick: () => toggleScan() });
   const { button: listenBtn, render: renderAudio } = liveListenButton();
-  const volume = h('input', { type: 'range', min: 0, max: 1.5, step: 0.05, value: liveAudio.volume, oninput: (e) => liveAudio.setVolume(+e.target.value), title: t('Volume') });
+  const volume = volumeSlider(liveAudio.volume, (v) => liveAudio.setVolume(v));
   const boost = select(BOOST_STEPS_DB.map((db) => [db, db ? `+${db} dB` : t('No boost')]), liveAudio.boostDb, (v) => liveAudio.setBoost(+v),
     { style: { width: 'auto' }, title: t('Louder quiet voices on a phone or a weak speaker - loud peaks are still held back') });
   const skipBtn = h('button', { onclick: () => command('skip'), title: t('Leave this frequency for now') }, icon('skip'), t('Skip'));
@@ -324,7 +324,7 @@ export function listenView(root, modes) {
     h('div.col', { style: { gap: '4px' } },
       h('div.meter', meterFill, meterMark),
       h('div.meter-legend', h('span', '-100'), levelText, h('span', '0 dBFS'))),
-    h('div.controls', startBtn, h('div.row', listenBtn, h('div.volume', icon('volume'), volume)),
+    h('div.controls', startBtn, h('div.row', listenBtn, volume),
       skipBtn, blBtn, holdBtn, recBtn, addChannelBtn, autoRec,
       h('label.row', h('span.faint.small', t('Boost')), boost), iqBtn));
 

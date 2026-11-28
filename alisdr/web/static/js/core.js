@@ -213,6 +213,27 @@ export function slider({ name, min, max, step = 1, value, unit = '', format, oni
   return el;
 }
 
+export function volumeSlider(value, oninput, step = 0.05, max = 1.5) {
+  const format = (v) => Number(v).toFixed(2) + '×';
+  const readout = h('span.volume-factor', { 'aria-hidden': 'true', hidden: true }, format(value));
+  const hide = () => { readout.hidden = true; };
+  const input = h('input', { type: 'range', min: 0, max, step, value, title: t('Volume'),
+    onpointerdown: (event) => {
+      if (event.button !== 0) return;
+      input.setPointerCapture(event.pointerId);
+      readout.hidden = false;
+    },
+    onpointerup: hide, onpointercancel: hide, onlostpointercapture: hide, onkeyup: hide, onblur: hide,
+    'aria-label': t('Volume'), 'aria-valuetext': format(value), oninput: (event) => {
+      const factor = Number(event.target.value);
+      readout.textContent = format(factor);
+      readout.hidden = false;
+      input.setAttribute('aria-valuetext', readout.textContent);
+      oninput(factor);
+    } });
+  return h('div.volume', icon('volume'), h('span.volume-track', input, readout));
+}
+
 export function debounce(fn, ms = 300) {
   let timer;
   return (...args) => { clearTimeout(timer); timer = setTimeout(() => fn(...args), ms); };

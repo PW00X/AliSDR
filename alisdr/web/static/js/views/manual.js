@@ -1,4 +1,4 @@
-import { api, errorToast, fmtDateShort, fmtTime, fmtMHz, h, icon, mount, t, toast, toggle } from '../core.js';
+import { api, errorToast, fmtDateShort, fmtTime, fmtMHz, h, icon, mount, t, toast, toggle, volumeSlider } from '../core.js';
 import { liveAudio } from '../live-audio.js';
 import { S, cfg, confirmRecording, on, patchConfig, syncConfig } from '../state.js';
 import { liveListenButton, receiverGainControl, receiverPanel, spectrumPainter } from './listen.js';
@@ -69,9 +69,8 @@ export function manualView(root, modes) {
   const meterFill = h('div.fill');
   const meter = h('div.col', { hidden: true }, h('div.meter', meterFill),
     h('div.meter-legend', h('span', '-100'), rfLevel, h('span', '0 dBFS')));
-  const volume = h('input', { type: 'range', min: 0, max: 1.5, step: 0.05, value: liveAudio.volume,
-    title: t('Volume'), oninput: (event) => liveAudio.setVolume(+event.target.value) });
-  const audio = h('div.row', listen, h('div.volume', icon('volume'), volume));
+  const volume = volumeSlider(liveAudio.volume, (v) => liveAudio.setVolume(v));
+  const audio = h('div.row', listen, volume);
   const stationRows = h('ul.manual-stations');
   const favouriteRows = h('ul.manual-stations');
   const stationEmpty = h('p.muted', t('No favourites saved.'));

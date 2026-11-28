@@ -3,7 +3,7 @@
 // favorite/transcribe/delete one or many.
 import {
   LANGUAGE_NAMES, api, fmtChannel, confirmDialog, debounce, errorToast, fmtBytes, fmtDate, fmtDateShort, fmtDuration, fmtKhz, fmtTime,
-  h, icon, modal, mount, prefs, qs, qualityBadge, select, seg, slider, t, toast, toggle,
+  h, icon, modal, mount, prefs, qs, qualityBadge, select, seg, slider, t, toast, toggle, volumeSlider,
 } from '../core.js';
 import { liveAudio, makeLoudnessChain } from '../live-audio.js';
 import { S, cfg, on } from '../state.js';
@@ -43,8 +43,8 @@ export function recordingsView(root) {
   const audio = new Audio();
   audio.preload = 'metadata';
   const storedVolume = Number(localStorage.getItem('recordingsVolume') ?? 1);
-  let playerVolume = Number.isFinite(storedVolume) ? Math.max(0, Math.min(1, storedVolume)) : 1;
-  audio.volume = playerVolume;
+  let playerVolume = Number.isFinite(storedVolume) ? Math.max(0, Math.min(1.5, storedVolume)) : 1;
+  audio.volume = Math.min(1, playerVolume);
 
   // ---------------------------------------------------------- layout
   const facetList = h('div.list');
@@ -330,15 +330,12 @@ export function recordingsView(root) {
   let peaks = [];
   const wave = h('canvas');
   const waveBox = h('div.wave', { onclick: (e) => { const r = waveBox.getBoundingClientRect(); if (audio.duration) audio.currentTime = ((e.clientX - r.left) / r.width) * audio.duration; } }, wave);
-  const playerVolumeSlider = h('input', { type: 'range', min: 0, max: 1, step: 0.01,
-    value: playerVolume, 'aria-label': t('Volume'), title: t('Volume'),
-    oninput: (event) => {
-      playerVolume = Number(event.target.value);
-      localStorage.setItem('recordingsVolume', String(playerVolume));
-      if (chain) chain.outputVolume.gain.value = playerVolume;
-      else audio.volume = playerVolume;
-    },
-  });
+  function setPlayerVolume(value) {
+    playerVolume = value;
+    localStorage.setItem('recordingsVolume', String(value));
+    if (chain) chain.outputVolume.gain.value = value;
+    else audio.volume = value;
+  }
   const playBtn = h('button.primary.icon', { title: t('Play or pause (Space)'), onclick: () => (audio.paused ? audio.play() : audio.pause()) });
   const timeText = h('span.mono.small.muted.time');
 
@@ -424,7 +421,7 @@ export function recordingsView(root) {
         playBtn,
         h('button.icon', { title: t('Next'), 'aria-label': t('Next'), onclick: () => step(1) }, icon('next')),
         timeText,
-        h('div.volume', icon('volume'), playerVolumeSlider),
+        volumeSlider(chain ? playerVolume : audio.volume, setPlayerVolume, 0.01, chain ? 1.5 : 1),
         h('span.spacer'),
         h('span', { title: t('Plays quiet recordings louder and loud ones softer, so they all sound alike. The files are not changed.') }, toggle(t('Even out volume'), evenOut(), (v) => { localStorage.setItem('evenOut', v ? '1' : '0'); applyGain(current); })),
         it.manual ? null : act(icon('plus'), t('Add to Channels'), () => saveFrequency(it), t('Add this frequency to Channels')),
