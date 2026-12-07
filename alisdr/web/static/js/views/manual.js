@@ -352,8 +352,8 @@ export function manualView(root, modes) {
           onclick: () => playEntry(entry, current, index >= 0),
         }, icon(playing ? 'stop' : 'play'), h('span.col', h('strong', label),
           sub ? h('small.muted', sub) : null,
-          detected ? h('small.muted', { title: `${t('Last heard')} · ${fmtDateShort(when)} ${fmtTime(when)}` },
-            detected.track, ' ', h('span', { 'data-track-heard': detected.heard })) : null)), favouriteButton(entry), index >= 0 ? dragHandle(entry, index) : null);
+          detected ? h('small.muted', { 'data-track-heard': detected.heard, title: `${t('Last heard')} · ${fmtDateShort(when)} ${fmtTime(when)}` },
+            detected.track, ' ', h('span', { 'data-track-age': true })) : null)), favouriteButton(entry), index >= 0 ? dragHandle(entry, index) : null);
       };
       mount(favouriteRows, ...saved.map(row));
       updateTrackAges();
@@ -383,7 +383,8 @@ export function manualView(root, modes) {
           meta.ensemble && meta.ensemble !== title ? h('span.muted', `${t('Ensemble')}: ${meta.ensemble}`) : null,
           meta.pi ? h('span.muted', `RDS PI: ${meta.pi}`) : null),
         fm && favouriteButton(fmEntry)) : null,
-      meta.text ? h('span', meta.text) : null);
+      meta.text ? h('span', { 'data-track-heard': meta.track_heard }, meta.text) : null);
+      updateTrackAges();
     }
   };
   const updateMode = () => {
@@ -564,9 +565,14 @@ export function manualView(root, modes) {
     h('div.col', favouritesCard, deviceCard))));
   function updateTrackAges() {
     const now = Date.now() / 1000;
-    for (const age of favouriteRows.querySelectorAll('[data-track-heard]')) {
-      const seconds = Math.max(0, Math.floor(now - Number(age.dataset.trackHeard)));
-      age.textContent = t('({seconds}s)', { seconds });
+    for (const label of root.querySelectorAll('[data-track-heard]')) {
+      const seconds = Math.max(0, Math.floor(now - Number(label.dataset.trackHeard)));
+      if (seconds >= 30 * 60) {
+        label.remove();
+      } else {
+        const age = label.querySelector('[data-track-age]');
+        if (age) age.textContent = t('({seconds}s)', { seconds });
+      }
     }
   }
   const ageTimer = setInterval(updateTrackAges, 1000);

@@ -316,8 +316,11 @@ class ManualSession(threading.Thread):
                 if fm_audio is not None and iq.size:
                     composite, fm_rate = demod.fm_composite(iq, offset)
                     if fm_rate > 120_000:
+                        old_text = rds.info.get("text")
                         rds.feed(composite, fm_rate)
                         text = rds.info.get("text")
+                        if text != old_text:
+                            self._date_station_track(text)
                         station_id = f"FM:{freq}"
                         if station_id not in self.favourite_stations:
                             previous_text = None
@@ -362,12 +365,20 @@ class ManualSession(threading.Thread):
                 self._pending_tracks.clear()
                 self._monitor_track_station = None
 
+    def _date_station_track(self, text):
+        if text and track_label(text):
+            self.station_info["track_heard"] = time.time()
+        else:
+            self.station_info.pop("track_heard", None)
+
     def _dab_metadata(self, sid, label):
         if sid and sid != self.station:
             self._monitor_label(sid, label)
             return
         if label is not None:
             text = label.decode("utf-8", errors="replace").strip()
+            if sid and text != self.station_info.get("text"):
+                self._date_station_track(text)
             self.station_info["ensemble" if sid == 0 else "text"] = text
             if sid:
                 self._music_text(f"DAB:{self.tuning.channel}:{sid}", self.stations[sid]["name"], text)
