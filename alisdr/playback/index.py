@@ -315,6 +315,8 @@ class Library:
                 quality = analyze_wav(rec.path)
                 with self._lock:
                     rec.quality = quality
+                    if rec.meets_transcription_minimum(self.config.transcription.min_duration_sec) is False:
+                        self._requests.pop(rel, None)
                     self.quality.put(rec.key, quality)
                     self._dirty = True
             finally:
@@ -379,6 +381,7 @@ class Library:
 
     def item(self, rel: str, rec: Recording, names: dict[int, str]) -> dict:
         qm = rec.quality
+        eligible = rec.meets_transcription_minimum(self.config.transcription.min_duration_sec)
         with self._lock:
             leased = rel in self._leases or rel in self._requests
         return {
@@ -395,7 +398,8 @@ class Library:
             "level": round(20.0 * math.log10(qm.signal_level / 32768.0), 1) if qm and qm.readable and qm.signal_level > 0 else None,
             "clipping": round(qm.clipping_ratio, 4) if qm and qm.readable else None,
             "transcript": transcript_dict(rec.transcript),
-            "queued": leased,
+            "queued": bool(eligible and leased),
+            "too_short": eligible is False,
             "favorite": rec.is_favorite,
             "mirrored": rel in self._mirrored,
         }
@@ -715,12 +719,24 @@ class Library:
             self._blobs.pop(rel, None)
             self._dirty = True
 
-    def request_transcription(self, rels: Iterable[str], language: Optional[str] = None) -> None:
+    def request_transcription(self, rels: Iterable[str], language: Optional[str] = None) -> dict:
+        queued = []
+        checking = 0
         with self._lock:
-            for rel in rels:
-                if rel in self._recs:
-                    self._requests[rel] = language or None
-                    self._failed.discard(rel)
+            for rel in dict.fromkeys(rels):
+                rec = self._recs.get(rel)
+                if rec is None:
+                    continue
+                eligible = rec.meets_transcription_minimum(self.config.transcription.min_duration_sec)
+                if eligible is False:
+                    continue
+                self._requests[rel] = language or None
+                self._failed.discard(rel)
+                if eligible:
+                    queued.append(rel)
+                else:
+                    checking += 1
+        return {"queued": queued, "checking": checking}
 
     def mark_mirrored(self, rels: Iterable[str]) -> None:
         with self._lock:
@@ -736,20 +752,24 @@ class Library:
         auto = self.config.transcription.enabled
         with self._lock:
             requests, failed = set(self._requests), set(self._failed)
-            snapshot = list(self._recs.items()) if auto else []
-        return len(requests) + sum(
-            1 for rel, r in snapshot if r.transcript is None and rel not in failed and rel not in requests
+            snapshot = list(self._recs.items()) if auto else [(r, self._recs[r]) for r in requests if r in self._recs]
+        minimum = self.config.transcription.min_duration_sec
+        return sum(
+            1 for rel, r in snapshot if (rel in requests or (r.transcript is None and rel not in failed))
+            and r.meets_transcription_minimum(minimum)
         )
 
     def claim_job(self, worker: str) -> Optional[dict]:
         now = time.monotonic()
         with self._lock:
             self._leases = {rel: v for rel, v in self._leases.items() if v[1] > now}
-            rel = next((r for r in self._requests if r not in self._leases and r not in self._renaming and r in self._recs), None)
+            minimum = self.config.transcription.min_duration_sec
+            rel = next((r for r in self._requests if r not in self._leases and r not in self._renaming
+                        and r in self._recs and self._recs[r].meets_transcription_minimum(minimum)), None)
             if rel is None and self.config.transcription.enabled:
                 candidates = [
                     (r.dt_utc, rel) for rel, r in self._recs.items()
-                    if r.transcript is None and rel not in self._leases and rel not in self._failed and rel not in self._renaming
+                    if r.transcript is None and r.meets_transcription_minimum(minimum) and rel not in self._leases and rel not in self._failed and rel not in self._renaming
                 ]
                 rel = max(candidates)[1] if candidates else None
             if rel is None:

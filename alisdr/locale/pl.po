@@ -4349,3 +4349,6 @@ msgstr "Zewnętrzny kodek mowy ACELP (opcjonalny)"
 
 msgid "AliSDR does not ship a TETRA speech codec. Without one, control channels, SDS text and LIP GPS still decode."
 msgstr "AliSDR nie zawiera kodeka mowy TETRA. Bez niego kanały sterujące, wiadomości SDS oraz lokalizacja GPS LIP nadal działają."
+
+msgid "Checking recording duration…"
+msgstr "Sprawdzanie długości nagrania…"

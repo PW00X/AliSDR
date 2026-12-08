@@ -660,8 +660,8 @@ def make_handler(app: App):
 
         def lib_transcribe(self, _query: dict) -> None:
             body = self._body()
-            lib.request_transcription(body["ids"], body.get("language") or None)
-            self._json({"ok": True})
+            result = lib.request_transcription(body["ids"], body.get("language") or None)
+            self._json({"ok": True, **result})
 
         def recording(self, query: dict) -> None:
             target = lib.path_of(str(_qs(query, "id", "")))

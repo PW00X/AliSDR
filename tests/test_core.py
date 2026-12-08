@@ -293,7 +293,37 @@ class LibraryTest(_LibCase):
         self.assertEqual(self.lib.apply_retention(), 2)
         self.assertTrue((self.root / old[0]).exists())
 
+    def test_short_recordings_never_wait_for_transcription(self) -> None:
+        import wave
+
+        self.cfg.transcription.min_duration_sec = 0.6
+        short, boundary = [NAME.format(khz=f) for f in (121500, 124000)]
+        for rel, frames in ((short, 4799), (boundary, 4800)):
+            with wave.open(str(self.root / rel), "wb") as audio:
+                audio.setparams((1, 2, 8000, 0, "NONE", ""))
+                audio.writeframes(bytes(2 * frames))
+        self.lib.rescan()
+        self.assertEqual(self.lib.request_transcription([short, boundary], "pl")["checking"], 2)
+        self.assertEqual(self.lib.pending_count(), 0)
+        self.assertIsNone(self.lib.claim_job("pc"))
+        self.lib._analyze_some(5)
+        for auto in (False, True):
+            self.cfg.transcription.enabled = auto
+            self.assertEqual(self.lib.pending_count(), 1)
+            rows = {r["id"]: r for r in self.lib.query()["items"]}
+            self.assertTrue(rows[short]["too_short"])
+            self.assertFalse(rows[short]["queued"])
+            self.assertFalse(rows[boundary]["too_short"])
+            self.assertEqual(self.lib.request_transcription([short, boundary], "pl")["queued"], [boundary])
+            job = self.lib.claim_job("pc")
+            self.assertEqual((job["id"], job["language"]), (boundary, "pl"))
+            self.assertIsNone(self.lib.claim_job("pc"))
+            self.lib.release_job(boundary)
+        self.cfg.transcription.min_duration_sec = 0.5
+        self.assertEqual(self.lib.pending_count(), 2)
+
     def test_jobs_are_leased_and_stale_results_rejected(self) -> None:
+        self.cfg.transcription.min_duration_sec = 0
         rel = "2026-01-01/" + NAME.format(khz=121500)
         _wav(self.root, rel)
         self.lib.rescan()
@@ -307,6 +337,7 @@ class LibraryTest(_LibCase):
         self.assertEqual(self.lib.get(rel).transcript.text, "hi")
 
     def test_failed_transcription_waits_for_the_next_session_only(self) -> None:
+        self.cfg.transcription.min_duration_sec = 0
         rel = "2026-01-01/" + NAME.format(khz=121500)
         _wav(self.root, rel)
         self.lib.rescan()
@@ -2376,6 +2407,7 @@ class WorkerReceptionTest(unittest.TestCase):
         from alisdr.worker import Api, Worker
 
         cfg = AppConfig()
+        cfg.transcription.min_duration_sec = 0
         root = Path(tempfile.mkdtemp(dir=_HOME))
         cfg.recording.output_dir = str(root)
         cfg.transcription.enabled = False
@@ -2443,6 +2475,7 @@ class WorkerReceptionTest(unittest.TestCase):
         from alisdr.worker import Api, Worker
 
         cfg = AppConfig()
+        cfg.transcription.min_duration_sec = 0
         root = Path(tempfile.mkdtemp(dir=_HOME))
         cfg.recording.output_dir = str(root)
         rel = "2026-01-01/" + NAME.format(khz=121500)
@@ -3663,6 +3696,7 @@ class RecordingNamesTest(_LibCase):
         self.lib.quality.put(rec.key, rec.quality)
         self.lib.set_transcript_text(rel, 'Cleared to land')
         self.lib.set_favorite([rel], True)
+        self.cfg.transcription.min_duration_sec = 0.1
         self.lib.request_transcription([rel], 'nl')
         self.lib._peaks[rel] = [.1, .2]
         status = self._run()

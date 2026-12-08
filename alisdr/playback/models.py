@@ -84,6 +84,14 @@ class Recording:
             return self.quality.duration_sec
         return 0.0
 
+    def meets_transcription_minimum(self, minimum: float) -> Optional[bool]:
+        """None while duration analysis is pending. Unreadable audio keeps its worker error path."""
+        if minimum <= 0:
+            return True
+        if self.quality is None:
+            return None
+        return not self.quality.readable or self.duration_sec >= minimum
+
     @property
     def snr_db(self) -> float:
         return self.quality.snr_db if self.quality else float("nan")

@@ -27,7 +27,8 @@ function freqLabel(item) {
   return item.manual ? t('Manual recording') : `${fmtChannel(item.freq_khz * 1000)} MHz`;
 }
 
-export function transcriptStatus(tr, queued) {
+export function transcriptStatus(tr, queued, tooShort) {
+  if (!tr && tooShort) return t('Too short to transcribe');
   if (!tr) return queued ? t('Waiting for transcription…') : t('Not transcribed yet');
   return {
     no_speech: t('No speech detected (just noise)'), skipped_short: t('Too short to transcribe'),
@@ -169,7 +170,7 @@ export function recordingsView(root) {
   // ---------------------------------------------------------- list
   function row(it) {
     const tr = it.transcript;
-    const text = tr && tr.text ? tr.text : transcriptStatus(tr, it.queued);
+    const text = tr && tr.text ? tr.text : transcriptStatus(tr, it.queued, it.too_short);
     const el = h('div.rec', { class: (current && current.id === it.id ? 'active ' : '') + (selected.has(it.id) ? 'selected' : ''), onclick: (e) => pick(it, e) },
       h('input.chk', { type: 'checkbox', checked: selected.has(it.id), 'aria-label': t('Select'), onclick: (e) => { e.stopPropagation(); pick(it, e, true); } }),
       h('div.when', h('b', fmtTime(it.time)), fmtDateShort(it.time)),
@@ -276,10 +277,11 @@ export function recordingsView(root) {
 
   async function transcribe(ids, language) {
     try {
-      await api.post('/api/library/transcribe', { ids, language: language || null });
-      const affected = new Set(ids);
+      const res = await api.post('/api/library/transcribe', { ids, language: language || null });
+      const affected = new Set(res.queued);
       for (const item of items) if (affected.has(item.id)) { item.queued = true; refreshRow(item); }
-      toast(ids.length === 1 ? t('Queued for transcription') : t('{n} recordings queued for transcription', { n: ids.length }));
+      if (affected.size) toast(affected.size === 1 ? t('Queued for transcription') : t('{n} recordings queued for transcription', { n: affected.size }));
+      else toast(res.checking ? t('Checking recording duration…') : t('{n} recordings queued for transcription', { n: 0 }));
       if (current && affected.has(current.id)) { current.queued = true; renderPlayer(); }
     } catch (e) { errorToast(e); }
   }
@@ -405,7 +407,7 @@ export function recordingsView(root) {
     const ymd = `${when.getUTCFullYear()}-${pad(when.getUTCMonth() + 1)}-${pad(when.getUTCDate())}`;
     const hm = `${pad(when.getUTCHours())}:${pad(when.getUTCMinutes())}`;
     const langSel = select([['', t('Detect language')], ['pl', 'Polski'], ['en', 'English']], '', () => {});
-    const textBox = h('div.transcript', { class: tr && tr.text ? '' : 'none' }, tr && tr.text ? tr.text : transcriptStatus(tr, it.queued));
+    const textBox = h('div.transcript', { class: tr && tr.text ? '' : 'none' }, tr && tr.text ? tr.text : transcriptStatus(tr, it.queued, it.too_short));
     mount(player,
       h('div.row.wrap',
         h('div.grow',
@@ -439,8 +441,8 @@ export function recordingsView(root) {
           tr && tr.engine === 'manual' ? h('span.chip', t('edited')) : null,
           h('span.spacer'),
           act(icon('edit'), t('Edit'), () => editTranscript(it)),
-          langSel,
-          act(icon('refresh'), tr ? t('Re-transcribe') : t('Transcribe'), () => transcribe([it.id], langSel.value))),
+          it.too_short ? null : langSel,
+          it.too_short ? null : act(icon('refresh'), tr ? t('Re-transcribe') : t('Transcribe'), () => transcribe([it.id], langSel.value))),
         textBox));
     updatePlayButton();
     requestAnimationFrame(drawWave);
@@ -532,14 +534,20 @@ export function recordingsView(root) {
       // Quality (seconds after closing) and transcripts (later) land on rows already shown.
       res.items.forEach((x) => {
         const it = known.get(x.id);
-        if (it && (it.quality !== x.quality || JSON.stringify(it.transcript) !== JSON.stringify(x.transcript))) {
-          Object.assign(it, { quality: x.quality, snr: x.snr, duration: x.duration, transcript: x.transcript, queued: x.queued });
+        if (it && (it.quality !== x.quality || it.queued !== x.queued || it.too_short !== x.too_short || JSON.stringify(it.transcript) !== JSON.stringify(x.transcript))) {
+          Object.assign(it, { quality: x.quality, snr: x.snr, duration: x.duration, transcript: x.transcript, queued: x.queued, too_short: x.too_short });
           refreshRow(it);
           if (current === it) renderPlayer();
         }
       });
       const fresh = res.items.filter((x) => !known.has(x.id) && (!items.length || x.time > items[0].time));
-      if (!fresh.length) return;
+      if (!fresh.length) {
+        if (lastRes.pending !== res.pending) {
+          lastRes.pending = res.pending;
+          renderStatus();
+        }
+        return;
+      }
       if (!items.length) list.replaceChildren();
       items.unshift(...fresh);
       total = res.total;
