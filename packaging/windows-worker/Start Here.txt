@@ -15,3 +15,23 @@ Press Ctrl+C in the worker window to stop it.
 
 Source and build script: https://github.com/PW00X/AliSDR
 Python licence: runtime/LICENSE.txt
+
+Run automatically as a Windows service
+---------------------------------------
+Stop any interactive worker on this computer. Open PowerShell as
+Administrator in the extracted folder and run:
+
+    .\Install-Service.ps1 -Receiver http://192.168.1.10:2424
+
+Add -AskPassword to enter a receiver password privately. The installer
+copies the worker into Program Files\AliSDR Worker Service and starts
+AliSDRWorker under LocalService. It starts at boot and has its own data
+directory and worker settings. Select this worker on the receiver.
+Use Get-Service AliSDRWorker for status and the logs folder in the
+installation for output. To unregister from elevated PowerShell:
+
+    Stop-Service AliSDRWorker
+    sc.exe delete AliSDRWorker
+
+The installation folder retains its connection settings and recordings.
+Move it aside before reinstalling.

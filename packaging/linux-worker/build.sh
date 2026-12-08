@@ -21,6 +21,8 @@ cp "$repo/packaging/windows-worker/alisdr-cuda-requirements.txt" "$requirements"
 cp -R "$repo/alisdr" "$bundle/"
 cp "$repo/LICENSE" "$repo/packaging/linux-worker/README.txt" "$bundle/"
 install -m 755 "$repo/packaging/linux-worker/start-worker" "$bundle/start-worker"
+install -m 755 "$repo/packaging/linux-worker/install-service.sh" "$bundle/install-service.sh"
+cp "$repo/packaging/linux-worker/alisdr-worker.service" "$bundle/"
 tar -czf "$output" -C "$temp" "$name"
 
 # Exercise the extracted archive from a different directory without a GPU.
@@ -30,3 +32,6 @@ worker="$temp/extracted/$name"
 "$worker/start-worker" --help
 cd "$worker"
 ./runtime/bin/python3 -s -c 'import ctypes; from alisdr.playback.transcription_engine import _preload_cuda_libs; _preload_cuda_libs(); [ctypes.CDLL(lib) for lib in ("libcublas.so.12", "libcudnn.so.9", "libnvrtc.so.12")]'
+if [[ ${ALISDR_TEST_SERVICE:-0} == 1 ]]; then
+    ./runtime/bin/python3 "$repo/tests/smoke_worker_service.py" "$worker"
+fi

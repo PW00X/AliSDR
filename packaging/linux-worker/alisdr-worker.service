@@ -1,0 +1,11 @@
+[Unit]
+Description=AliSDR transcription worker
+
+[Service]
+ExecStart="%h/.local/share/alisdr-worker-service/bundle/start-worker" --service-connection "%h/.local/share/alisdr-worker-service/connection.txt"
+Restart=on-failure
+RestartSec=10
+UMask=0077
+
+[Install]
+WantedBy=default.target

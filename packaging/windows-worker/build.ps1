@@ -2,7 +2,8 @@ param(
     [Parameter(Mandatory = $true)]
     [string]$OutputZip,
     [ValidatePattern('^3\.13\.\d+$')]
-    [string]$PythonVersion = '3.13.17'
+    [string]$PythonVersion = '3.13.17',
+    [switch]$TestService
 )
 
 $ErrorActionPreference = 'Stop'
@@ -39,7 +40,13 @@ try {
         [IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($target)) | Out-Null
         [IO.File]::Copy($_.FullName, $target)
     }
-    foreach ($name in @('launch.py', 'Start AliSDR Worker.cmd', 'Start Here.txt')) {
+    $wrapper = Join-Path $bundle 'AliSDRWorker.exe'
+    Invoke-WebRequest -UseBasicParsing -Uri 'https://github.com/winsw/winsw/releases/download/v2.12.0/WinSW.NET4.exe' -OutFile $wrapper
+    if ((Get-FileHash $wrapper -Algorithm SHA256).Hash -ne '923111C7142B3DC783A3C722B19B8A21BCB78222D7A136AC33F0CA8A29F4CB66') {
+        throw 'WinSW download failed checksum verification.'
+    }
+    Invoke-WebRequest -UseBasicParsing -Uri 'https://raw.githubusercontent.com/winsw/winsw/v2.12.0/LICENSE.txt' -OutFile (Join-Path $bundle 'WinSW-LICENSE.txt')
+    foreach ($name in @('Install-Service.ps1', 'AliSDRWorker.xml', 'launch.py', 'Start AliSDR Worker.cmd', 'Start Here.txt')) {
         Copy-Item -LiteralPath (Join-Path $PSScriptRoot $name) -Destination $bundle
     }
     Copy-Item -LiteralPath (Join-Path $repo 'LICENSE') -Destination $bundle
@@ -51,6 +58,10 @@ try {
         if ($LASTEXITCODE -ne 0) { throw 'The bundled worker failed its startup check.' }
     } finally {
         Pop-Location
+    }
+    if ($TestService) {
+        & $python (Join-Path $repo 'tests/smoke_worker_service.py') $bundle
+        if ($LASTEXITCODE) { throw 'Windows service smoke test failed.' }
     }
     [IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($output)) | Out-Null
     [IO.Compression.ZipFile]::CreateFromDirectory($bundle, $output)

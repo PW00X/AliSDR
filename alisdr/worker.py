@@ -519,13 +519,23 @@ def main() -> int:
     parser = argparse.ArgumentParser(description="AliSDR headless worker")
     parser.add_argument("url", nargs="?", help="AliSDR server browser address")
     parser.add_argument("--ask-password", action="store_true")
+    parser.add_argument("--service-connection", type=Path, metavar="FILE",
+                        help="read the receiver URL and optional password from the service installation")
     args = parser.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
     config = AppConfig.load()
     url = (args.url or config.remote_receiver.url).strip().rstrip("/")
+    token = os.environ.get("ALISDR_ACCESS_TOKEN", config.remote_receiver.token)
+    if args.service_connection:
+        if args.url or args.ask_password:
+            parser.error("--service-connection supplies both the receiver address and password")
+        try:
+            url, token = args.service_connection.read_text(encoding="utf-8").splitlines()
+        except (OSError, ValueError):
+            parser.error("could not read the service connection file")
+        url = url.rstrip("/")
     if not url.startswith(("http://", "https://")):
         parser.error("provide the AliSDR server address as an http:// or https:// URL")
-    token = os.environ.get("ALISDR_ACCESS_TOKEN", config.remote_receiver.token)
     if args.ask_password:
         token = getpass.getpass("Receiver password: ")
         # Keep the password out of the command line and retain it on re-exec.

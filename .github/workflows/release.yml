@@ -23,7 +23,7 @@ jobs:
       - uses: actions/checkout@v4
       - name: Build portable Windows worker
         shell: pwsh
-        run: ./packaging/windows-worker/build.ps1 -OutputZip "$env:RUNNER_TEMP/AliSDR-Worker-Windows-x64.zip"
+        run: ./packaging/windows-worker/build.ps1 -TestService -OutputZip "$env:RUNNER_TEMP/AliSDR-Worker-Windows-x64.zip"
       - uses: actions/upload-artifact@v4
         with:
           name: windows-worker
@@ -37,7 +37,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Build and verify portable Linux worker
-        run: bash packaging/linux-worker/build.sh "$RUNNER_TEMP/AliSDR-Worker-Linux-x64.tar.gz"
+        run: |
+          sudo loginctl enable-linger "$(id -un)"
+          export XDG_RUNTIME_DIR="/run/user/$(id -u)"
+          export DBUS_SESSION_BUS_ADDRESS="unix:path=$XDG_RUNTIME_DIR/bus"
+          ALISDR_TEST_SERVICE=1 bash packaging/linux-worker/build.sh "$RUNNER_TEMP/AliSDR-Worker-Linux-x64.tar.gz"
       - uses: actions/upload-artifact@v4
         with:
           name: linux-worker

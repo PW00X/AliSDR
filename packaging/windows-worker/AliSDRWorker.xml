@@ -1,0 +1,14 @@
+<service>
+  <id>AliSDRWorker</id>
+  <name>AliSDR Worker</name>
+  <description>Transcribes and mirrors recordings for an AliSDR receiver.</description>
+  <startmode>Automatic</startmode>
+  <serviceaccount><domain>NT AUTHORITY</domain><user>LocalService</user></serviceaccount>
+  <executable>%BASE%\worker\runtime\python.exe</executable>
+  <arguments>-E -s -m alisdr.worker --service-connection "%BASE%\connection.txt"</arguments>
+  <workingdirectory>%BASE%\worker</workingdirectory>
+  <env name="USERPROFILE" value="%BASE%\data"/>
+  <logpath>%BASE%\logs</logpath>
+  <log mode="roll"/>
+  <onfailure action="restart" delay="10 sec"/>
+</service>
