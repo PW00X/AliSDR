@@ -1,6 +1,6 @@
 # AliSDR
 
-Current source version: **1.2.6**
+Current source version: **1.3.0**
 
 On the Channels page, use **Export** to download an XML backup of the complete
 Memory List and its folders. Use **Import** on another AliSDR install to restore
