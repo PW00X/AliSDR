@@ -31,8 +31,23 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
+  linux-worker:
+    if: github.repository == 'PW00X/AliSDR' && github.ref == 'refs/heads/master'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build and verify portable Linux worker
+        run: bash packaging/linux-worker/build.sh "$RUNNER_TEMP/AliSDR-Worker-Linux-x64.tar.gz"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux-worker
+          path: ${{ runner.temp }}/AliSDR-Worker-Linux-x64.tar.gz
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 7
+
   publish:
-    needs: windows-worker
+    needs: [windows-worker, linux-worker]
     if: github.repository == 'PW00X/AliSDR' && github.ref == 'refs/heads/master'
     runs-on: ubuntu-latest
     permissions:
@@ -48,7 +63,8 @@ jobs:
       - run: python -m unittest tests/test_core.py tests/test_addons.py
       - uses: actions/download-artifact@v4
         with:
-          name: windows-worker
+          pattern: "*-worker"
+          merge-multiple: true
           path: release-assets
       - name: Publish the version from source
         uses: actions/github-script@v7
@@ -62,8 +78,7 @@ jobs:
             const tag = `v${version}`;
             const body = fs.readFileSync(`docs/releases/${version}.md`, 'utf8');
             const repo = context.repo;
-            async function uploadWorker(release) {
-              const name = 'AliSDR-Worker-Windows-x64.zip';
+            async function uploadWorker(release, name, contentType) {
               const data = fs.readFileSync(`release-assets/${name}`);
               const digest = 'sha256:' + require('node:crypto').createHash('sha256').update(data).digest('hex');
               const assets = (await github.rest.repos.listReleaseAssets({ ...repo, release_id: release.id })).data;
@@ -72,9 +87,13 @@ jobs:
               if (previous) await github.rest.repos.deleteReleaseAsset({ ...repo, asset_id: previous.id });
               await github.rest.repos.uploadReleaseAsset({
                 ...repo, release_id: release.id, name, data,
-                headers: { 'content-type': 'application/zip', 'content-length': data.length },
+                headers: { 'content-type': contentType, 'content-length': data.length },
               });
               core.info(`Published ${name} (${digest})`);
+            }
+            async function uploadWorkers(release) {
+              await uploadWorker(release, 'AliSDR-Worker-Windows-x64.zip', 'application/zip');
+              await uploadWorker(release, 'AliSDR-Worker-Linux-x64.tar.gz', 'application/gzip');
             }
             let existing;
             try {
@@ -93,7 +112,7 @@ jobs:
                 ...repo, release_id: existing.id, name: `AliSDR ${version}`, target_commitish: context.sha,
                 body, draft: false, prerelease: false, make_latest: 'true',
               });
-              await uploadWorker(release.data);
+              await uploadWorkers(release.data);
               await core.summary.addLink(`AliSDR ${version}`, release.data.html_url).write();
               return;
             }
@@ -114,5 +133,5 @@ jobs:
               prerelease: false,
               make_latest: 'true',
             });
-            await uploadWorker(release.data);
+            await uploadWorkers(release.data);
             await core.summary.addLink(`AliSDR ${version}`, release.data.html_url).write();

@@ -1,0 +1,11 @@
+#!/bin/sh
+set -eu
+cd -- "$(dirname -- "$0")"
+unset PYTHONHOME PYTHONPATH
+export PYTHONNOUSERSITE=1
+nvidia="$PWD/runtime/lib/python3.13/site-packages/nvidia"
+for component in cublas cudnn cuda_nvrtc cuda_runtime; do
+    LD_LIBRARY_PATH="$nvidia/$component/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+done
+export LD_LIBRARY_PATH
+exec ./runtime/bin/python3 -m alisdr.worker "$@"
