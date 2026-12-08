@@ -150,7 +150,9 @@ def install_transcription(with_gpu: bool, on_line: Callable[[str], None]) -> tup
         return _run_streamed(cmd, on_line)
 
     def pip_install(python_exe: str) -> tuple[bool, str]:
-        return run_streamed([python_exe, "-m", "pip", "install", "--upgrade", *packages])
+        constraints = Path(python_exe).with_name("alisdr-cuda-requirements.txt")
+        args = ["-r", str(constraints)] if with_gpu and constraints.is_file() else []
+        return run_streamed([python_exe, "-m", "pip", "install", "--upgrade", *args, *packages])
 
     in_venv = Path(sys.prefix).resolve() == VENV_DIR.resolve()
     # An existing .venv means this machine already needed the fallback

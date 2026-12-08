@@ -24,6 +24,13 @@ try {
     & $python -I -m pip install --disable-pip-version-check --no-cache-dir 'tzdata>=2024.1' 'mutagen>=1.47'
     if ($LASTEXITCODE -ne 0) { throw 'Could not install the worker runtime dependency.' }
 
+    # Keep NVIDIA's runtime wheels and their licence files with the portable
+    # interpreter. pip can then reuse them when GPU transcription is enabled.
+    $constraints = Join-Path $bundle 'runtime/alisdr-cuda-requirements.txt'
+    Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'alisdr-cuda-requirements.txt') -Destination $constraints
+    & $python -I -m pip install --only-binary=:all: --disable-pip-version-check --no-cache-dir -r $constraints
+    if ($LASTEXITCODE -ne 0) { throw 'Could not install the NVIDIA runtime wheels.' }
+
     $source = Join-Path $repo 'alisdr'
     Get-ChildItem -LiteralPath $source -Recurse -File | Where-Object {
         $_.Extension -ne '.pyc' -and $_.DirectoryName -notmatch '[\\/]__pycache__(?:[\\/]|$)'
@@ -38,6 +45,8 @@ try {
     Copy-Item -LiteralPath (Join-Path $repo 'LICENSE') -Destination $bundle
     Push-Location $bundle
     try {
+        & $python -B -E -s -c "import ctypes; from alisdr.playback.transcription_engine import _preload_cuda_libs; _preload_cuda_libs(); [ctypes.WinDLL(name) for name in ('cudnn64_9.dll', 'cublas64_12.dll', 'cublasLt64_12.dll', 'nvrtc64_120_0.dll', 'cudart64_12.dll')]"
+        if ($LASTEXITCODE -ne 0) { throw 'The worker could not load its CUDA runtime DLLs.' }
         & $python -B -E -s -m alisdr.worker --help
         if ($LASTEXITCODE -ne 0) { throw 'The bundled worker failed its startup check.' }
     } finally {

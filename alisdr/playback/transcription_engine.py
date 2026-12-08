@@ -29,6 +29,7 @@ logger = logging.getLogger(__name__)
 # wheels. Setting LD_LIBRARY_PATH at runtime is unreliable, so the .so files
 # are preloaded with RTLD_GLOBAL before ctranslate2 dlopen()s them.
 _cuda_preloaded = False
+_cuda_dll_directories = []  # Windows removes a registered directory when its handle closes.
 
 
 def _preload_cuda_libs() -> None:
@@ -45,7 +46,7 @@ def _preload_cuda_libs() -> None:
         # The Windows wheels keep their DLLs in <pkg>/bin; ctranslate2 finds
         # them once those folders are on the DLL search path.
         for bindir in base.glob("*/bin"):
-            os.add_dll_directory(str(bindir))
+            _cuda_dll_directories.append(os.add_dll_directory(str(bindir)))
             os.environ["PATH"] = str(bindir) + os.pathsep + os.environ.get("PATH", "")
         return
     for sub in ("cublas/lib", "cudnn/lib", "cuda_nvrtc/lib"):
@@ -126,11 +127,12 @@ def _cpu_thread_count() -> int:
 
 def _load_model(model_id: str, config: TranscriptionConfig):
     global _gpu_compute_type
-    from faster_whisper import WhisperModel
-
     device = "cpu" if _force_cpu else config.device
     if device in ("auto", "cuda"):
         _preload_cuda_libs()
+    from faster_whisper import WhisperModel
+
+    if device in ("auto", "cuda"):
         try:
             model = WhisperModel(
                 model_id, device="cuda",

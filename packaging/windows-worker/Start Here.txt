@@ -7,7 +7,8 @@ AliSDR transcription worker for Windows x64
    Transcription & computers. Find this computer and choose Install or
    Install with GPU support, then enable Transcribe here.
 
-Python is included. The first transcription setup downloads the selected
+Python and the NVIDIA CUDA 12 runtime libraries, including cuDNN 9, are
+included. GPU transcription requires a compatible NVIDIA GPU and driver. The first transcription setup downloads the selected
 engine and Whisper model. A receiver password is requested when needed.
 The launcher remembers the receiver address and keeps the password in memory.
 Press Ctrl+C in the worker window to stop it.
